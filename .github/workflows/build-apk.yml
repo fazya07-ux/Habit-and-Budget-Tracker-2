@@ -1,0 +1,91 @@
+name: Build Android APK
+
+on:
+  push:
+    tags:
+      - "v*"
+      - "V*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Set up Java (JDK 21)
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Install dependencies & build web app
+        run: |
+          npm install
+          npm run build
+
+      - name: Install Capacitor & add Android project
+        run: |
+          npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          if [ ! -d "android" ]; then npx cap add android; fi
+          npx cap sync android
+
+      - name: Generate Android app icon
+        run: |
+          SRC=""
+          if [ -f "public/icon.png" ]; then SRC="public/icon.png";
+          elif [ -f "assets/icon.png" ]; then SRC="assets/icon.png";
+          elif [ -f "icon.png" ]; then SRC="icon.png"; fi
+          if [ -n "$SRC" ]; then
+            mkdir -p assets
+            npm install --no-save @capacitor/assets sharp
+            node - "$SRC" << 'EOF'
+            const sharp = require('sharp');
+            const src = process.argv[2];
+            const bg = '#151f21';
+            Promise.all([
+              sharp(src).resize(780, 780, { fit: 'contain', background: bg })
+                .extend({ top: 122, bottom: 122, left: 122, right: 122, background: bg })
+                .png().toFile('assets/icon-only.png'),
+              sharp(src).resize(620, 620, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+                .extend({ top: 202, bottom: 202, left: 202, right: 202, background: { r: 0, g: 0, b: 0, alpha: 0 } })
+                .png().toFile('assets/icon-foreground.png'),
+              sharp({ create: { width: 1024, height: 1024, channels: 4, background: bg } })
+                .png().toFile('assets/icon-background.png')
+            ]).catch((err) => { console.error(err); process.exit(1); });
+          EOF
+            rm -f android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml android/app/src/main/res/drawable-anydpi-v24/ic_launcher_foreground.xml
+            npx @capacitor/assets generate --android --iconBackgroundColor '#151f21' --iconBackgroundColorDark '#151f21'
+          fi
+
+      - name: Build debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Rename APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk habits-budget-debug.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: habits-budget-debug-apk
+          path: habits-budget-debug.apk
+
+      - name: Publish APK to GitHub Releases
+        if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/V')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: habits-budget-debug.apk
+          generate_release_notes: true

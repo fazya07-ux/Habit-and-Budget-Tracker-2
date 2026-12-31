@@ -1,0 +1,6 @@
+{
+  "name": "Habits & Budget 2026",
+  "description": "An installable mobile-first web app combining a daily habit tracker and personal budget in taka, synced directly with your Supabase account.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
