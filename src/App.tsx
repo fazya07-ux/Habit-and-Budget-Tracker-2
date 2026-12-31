@@ -31,9 +31,15 @@ import type { AppStore, BudgetData, HabitItem, HabitsData, RouteId, Txn } from '
 
 function readInitialUI(): { route: RouteId; year?: number; month?: number } {
   try {
+    const hashRoute = window.location.hash.replace(/^#/, '') as RouteId;
     const raw = JSON.parse(localStorage.getItem(UI_KEY) || '{}');
+    const route = ROUTES.includes(hashRoute)
+      ? hashRoute
+      : ROUTES.includes(raw.route)
+      ? raw.route
+      : 'home';
     return {
-      route: ROUTES.includes(raw.route) ? raw.route : 'home',
+      route,
       year: Number.isFinite(raw.year) ? raw.year : undefined,
       month: raw.month >= 1 && raw.month <= 12 ? raw.month : undefined,
     };
@@ -270,6 +276,9 @@ export default function App() {
       persistLocalCache(next);
       return next;
     });
+    if (window.location.hash !== `#${route}`) {
+      window.history.replaceState(null, '', `#${route}`);
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
